@@ -19,6 +19,7 @@ use crate::storage::ClipEntry;
 
 enum TerminalWriter {
     Stdout(io::Stdout),
+    #[cfg(unix)]
     Tty(File),
 }
 
@@ -26,15 +27,19 @@ impl TerminalWriter {
     fn new() -> io::Result<Self> {
         let stdout = io::stdout();
         if stdout.is_terminal() {
-            Ok(TerminalWriter::Stdout(stdout))
-        } else {
+            return Ok(TerminalWriter::Stdout(stdout));
+        }
+        #[cfg(unix)]
+        {
             Ok(TerminalWriter::Tty(
                 File::options().read(true).write(true).open("/dev/tty")?,
             ))
         }
+        #[cfg(not(unix))]
+        Ok(TerminalWriter::Stdout(stdout))
     }
 
-    fn is_tty(&self) -> bool {
+    fn is_stdout(&self) -> bool {
         matches!(self, TerminalWriter::Stdout(_))
     }
 }
@@ -43,6 +48,7 @@ impl Write for TerminalWriter {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         match self {
             TerminalWriter::Stdout(s) => s.write(buf),
+            #[cfg(unix)]
             TerminalWriter::Tty(f) => f.write(buf),
         }
     }
@@ -50,6 +56,7 @@ impl Write for TerminalWriter {
     fn flush(&mut self) -> io::Result<()> {
         match self {
             TerminalWriter::Stdout(s) => s.flush(),
+            #[cfg(unix)]
             TerminalWriter::Tty(f) => f.flush(),
         }
     }
@@ -223,7 +230,7 @@ pub fn run(entries: Vec<ClipEntry>) -> anyhow::Result<Option<String>> {
     }
 
     let writer = TerminalWriter::new()?;
-    let stdout_is_tty = writer.is_tty();
+    let stdout_is_tty = writer.is_stdout();
 
     enable_raw_mode()?;
 
