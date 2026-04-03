@@ -1,0 +1,34 @@
+[package]
+name = "clipboard-rs"
+version = "0.1.0"
+edition = "2024"
+
+[[bin]]
+name = "ch"
+path = "src/main.rs"
+
+[dependencies]
+# Clipboard
+arboard = "3.6.1"
+
+# TUI
+ratatui = "0.29"
+crossterm = "0.28"
+
+# Fuzzy search (inline, no terminal takeover)
+fuzzy-matcher = "0.3.7"
+
+# CLI args
+clap = { version = "4", features = ["derive"] }
+
+# Persistence
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Path resolution
+dirs = "5"
+
+# Async clipboard polling daemon
+tokio = { version = "1", features = ["rt-multi-thread", "time", "macros", "signal"] }
+
+anyhow = "1"
