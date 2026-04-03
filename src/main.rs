@@ -53,6 +53,8 @@ async fn main() -> anyhow::Result<()> {
                 clipboard::write(&text)?;
                 if let Some(path) = cli.output_file {
                     std::fs::write(path, &text)?;
+                } else {
+                    eprint!("{text}");
                 }
             }
         }
