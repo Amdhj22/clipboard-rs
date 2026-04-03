@@ -9,7 +9,7 @@ const SAVE_INTERVAL: Duration = Duration::from_secs(5);
 
 pub fn run() -> anyhow::Result<()> {
     let running = Arc::new(AtomicBool::new(true));
-    let r = Arc::clone(&running);
+    let r = running.clone();
 
     ctrlc::set_handler(move || {
         r.store(false, Ordering::SeqCst);

@@ -79,9 +79,7 @@ fn main() -> anyhow::Result<()> {
 
         None => {
             let history = storage::load();
-            let entries = history.recent(10).to_vec();
-
-            if let Some(text) = ui::run(entries)? {
+            if let Some(text) = ui::run(history.recent(10))? {
                 clipboard::write(&text)?;
                 if let Some(path) = cli.output_file {
                     std::fs::write(path, &text)?;

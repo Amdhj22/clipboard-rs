@@ -73,9 +73,10 @@ struct App {
 
 impl App {
     fn new(entries: Vec<ClipEntry>) -> Self {
-        let filtered: Vec<usize> = (0..entries.len()).collect();
+        let n = entries.len();
+        let filtered: Vec<usize> = (0..n).collect();
         let mut list_state = ListState::default();
-        if !filtered.is_empty() {
+        if n > 0 {
             list_state.select(Some(0));
         }
         Self {
@@ -176,7 +177,7 @@ fn render(f: &mut ratatui::Frame, app: &mut App) {
             let entry = &app.all_entries[entry_idx];
 
             let number = if display_idx < 9 {
-                format!("{}", display_idx + 1)
+                (display_idx + 1).to_string()
             } else if display_idx == 9 {
                 "0".to_string()
             } else {
@@ -223,7 +224,7 @@ fn render(f: &mut ratatui::Frame, app: &mut App) {
     f.render_stateful_widget(list, chunks[1], &mut app.list_state);
 }
 
-pub fn run(entries: Vec<ClipEntry>) -> anyhow::Result<Option<String>> {
+pub fn run(entries: &[ClipEntry]) -> anyhow::Result<Option<String>> {
     if entries.is_empty() {
         eprintln!("No clipboard history yet. Run `ch daemon` to start capturing.");
         return Ok(None);
@@ -244,7 +245,7 @@ pub fn run(entries: Vec<ClipEntry>) -> anyhow::Result<Option<String>> {
     let mut terminal = Terminal::with_options(backend, TerminalOptions { viewport })?;
     terminal.clear()?;
 
-    let mut app = App::new(entries);
+    let mut app = App::new(entries.to_vec());
     let mut result: Option<String> = None;
 
     loop {
@@ -268,9 +269,11 @@ pub fn run(entries: Vec<ClipEntry>) -> anyhow::Result<Option<String>> {
                 break;
             }
             KeyCode::Char(c) if c.is_ascii_digit() && app.query.is_empty() => {
-                if let Some(entry) = app.select_by_digit(c.to_digit(10).unwrap()) {
-                    result = Some(entry.text.clone());
-                    break;
+                if let Some(digit) = c.to_digit(10) {
+                    if let Some(entry) = app.select_by_digit(digit) {
+                        result = Some(entry.text.clone());
+                        break;
+                    }
                 }
             }
             KeyCode::Backspace => {
