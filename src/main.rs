@@ -1,13 +1,9 @@
 mod clipboard;
 mod daemon;
+mod fzf;
 mod models;
 mod storage;
 mod ui;
-
-use std::{
-    io::Write,
-    process::{Command, Stdio},
-};
 
 use clap::{Parser, Subcommand};
 
@@ -46,13 +42,11 @@ fn main() -> anyhow::Result<()> {
 
         Some(Cmd::Fzf) => {
             let history = storage::load();
-            let entries = history.entries.as_slice();
-            if entries.is_empty() {
+            if history.entries.is_empty() {
                 eprintln!("No clipboard history. Run `ch daemon` first.");
                 return Ok(());
             }
-            let selected = pick_with_fzf(entries)?;
-            if let Some(text) = selected {
+            if let Some(text) = fzf::pick(&history.entries)? {
                 clipboard::write(&text)?;
             }
         }
@@ -92,44 +86,4 @@ fn main() -> anyhow::Result<()> {
     }
 
     Ok(())
-}
-
-fn pick_with_fzf(entries: &[models::ClipEntry]) -> anyhow::Result<Option<String>> {
-    let display: Vec<String> = entries
-        .iter()
-        .map(|e| e.text.lines().collect::<Vec<_>>().join(" ↵ "))
-        .collect();
-
-    let mut child = Command::new("fzf")
-        .args(["--read0", "--ansi"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .map_err(|_| anyhow::anyhow!("fzf not found. Install with: brew install fzf"))?;
-
-    {
-        let stdin = child
-            .stdin
-            .as_mut()
-            .ok_or_else(|| anyhow::anyhow!("failed to open fzf stdin"))?;
-        for line in &display {
-            write!(stdin, "{line}\0")?;
-        }
-    }
-
-    let output = child.wait_with_output()?;
-
-    match output.status.code() {
-        Some(0) => {
-            let selected_display = String::from_utf8_lossy(&output.stdout).trim().to_string();
-            let original = display
-                .iter()
-                .zip(entries.iter())
-                .find(|(d, _)| d.as_str() == selected_display)
-                .map(|(_, e)| e.text.clone());
-            Ok(original)
-        }
-        Some(1) | Some(130) => Ok(None),
-        _ => anyhow::bail!("fzf exited with {:?}", output.status),
-    }
 }
