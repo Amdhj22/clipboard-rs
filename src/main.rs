@@ -1,5 +1,6 @@
 mod clipboard;
 mod daemon;
+mod models;
 mod storage;
 mod ui;
 
@@ -72,7 +73,7 @@ fn main() -> anyhow::Result<()> {
         }
 
         Some(Cmd::Clear) => {
-            let history = storage::History::default();
+            let history = models::History::default();
             storage::save(&history)?;
             eprintln!("Clipboard history cleared.");
         }
@@ -93,7 +94,7 @@ fn main() -> anyhow::Result<()> {
     Ok(())
 }
 
-fn pick_with_fzf(entries: &[storage::ClipEntry]) -> anyhow::Result<Option<String>> {
+fn pick_with_fzf(entries: &[models::ClipEntry]) -> anyhow::Result<Option<String>> {
     let display: Vec<String> = entries
         .iter()
         .map(|e| e.text.lines().collect::<Vec<_>>().join(" ↵ "))

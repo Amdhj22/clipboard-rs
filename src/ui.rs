@@ -15,7 +15,7 @@ use ratatui::{
     Terminal, TerminalOptions, Viewport,
 };
 
-use crate::storage::ClipEntry;
+use crate::models::ClipEntry;
 
 enum TerminalWriter {
     Stdout(io::Stdout),
