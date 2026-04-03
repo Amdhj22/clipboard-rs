@@ -1,5 +1,5 @@
-use std::fs::OpenOptions;
-use std::io::{self, BufWriter, IsTerminal};
+use std::fs::File;
+use std::io::{self, IsTerminal, Write};
 
 use crossterm::{
     event::{self, Event, KeyCode, KeyEventKind, KeyModifiers},
@@ -11,11 +11,49 @@ use ratatui::{
     layout::{Constraint, Direction, Layout},
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Borders, List, ListItem, ListState, Paragraph},
+    widgets::{Block, List, ListItem, ListState, Paragraph},
     Terminal, TerminalOptions, Viewport,
 };
 
 use crate::storage::ClipEntry;
+
+enum TerminalWriter {
+    Stdout(io::Stdout),
+    Tty(File),
+}
+
+impl TerminalWriter {
+    fn new() -> io::Result<Self> {
+        let stdout = io::stdout();
+        if stdout.is_terminal() {
+            Ok(TerminalWriter::Stdout(stdout))
+        } else {
+            Ok(TerminalWriter::Tty(
+                File::options().read(true).write(true).open("/dev/tty")?,
+            ))
+        }
+    }
+
+    fn is_tty(&self) -> bool {
+        matches!(self, TerminalWriter::Stdout(_))
+    }
+}
+
+impl Write for TerminalWriter {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        match self {
+            TerminalWriter::Stdout(s) => s.write(buf),
+            TerminalWriter::Tty(f) => f.write(buf),
+        }
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        match self {
+            TerminalWriter::Stdout(s) => s.flush(),
+            TerminalWriter::Tty(f) => f.flush(),
+        }
+    }
+}
 
 const INLINE_HEIGHT: u16 = 12;
 
@@ -108,19 +146,20 @@ fn render(f: &mut ratatui::Frame, app: &mut App) {
 
     let chunks = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([Constraint::Length(3), Constraint::Min(0)])
+        .constraints([Constraint::Length(1), Constraint::Min(0)])
         .split(area);
 
-    let search_input = format!("> {}_", app.query);
-    let search_widget = Paragraph::new(search_input)
-        .style(Style::default().fg(Color::Yellow))
-        .block(
-            Block::default()
-                .borders(Borders::ALL)
-                .title(" Clipboard History ")
-                .border_style(Style::default().fg(Color::Blue)),
-        );
-    f.render_widget(search_widget, chunks[0]);
+    let search_input = Line::from(vec![
+        Span::styled(
+            "> ",
+            Style::default()
+                .fg(Color::Blue)
+                .add_modifier(Modifier::BOLD),
+        ),
+        Span::styled(app.query.as_str(), Style::default().fg(Color::White)),
+        Span::styled("_", Style::default().fg(Color::DarkGray)),
+    ]);
+    f.render_widget(Paragraph::new(search_input), chunks[0]);
 
     let items: Vec<ListItem> = app
         .filtered
@@ -161,21 +200,18 @@ fn render(f: &mut ratatui::Frame, app: &mut App) {
 
     let count = app.filtered.len();
     let total = app.all_entries.len();
-    let title = format!(" {count}/{total} ");
 
     let list = List::new(items)
-        .block(
-            Block::default()
-                .borders(Borders::ALL)
-                .title(title)
-                .border_style(Style::default().fg(Color::Blue)),
-        )
+        .block(Block::default().title(Span::styled(
+            format!(" clipboard history  {count}/{total} "),
+            Style::default().fg(Color::DarkGray),
+        )))
         .highlight_style(
             Style::default()
                 .bg(Color::DarkGray)
                 .add_modifier(Modifier::BOLD),
         )
-        .highlight_symbol("▶ ");
+        .highlight_symbol("> ");
 
     f.render_stateful_widget(list, chunks[1], &mut app.list_state);
 }
@@ -186,19 +222,10 @@ pub fn run(entries: Vec<ClipEntry>) -> anyhow::Result<Option<String>> {
         return Ok(None);
     }
 
-    let stdout_is_tty = io::stdout().is_terminal();
+    let writer = TerminalWriter::new()?;
+    let stdout_is_tty = writer.is_tty();
 
     enable_raw_mode()?;
-
-    let writer: Box<dyn io::Write> = if stdout_is_tty {
-        Box::new(BufWriter::new(io::stdout()))
-    } else {
-        Box::new(BufWriter::new(
-            OpenOptions::new().read(true).write(true).open("/dev/tty")?,
-        ))
-    };
-
-    let backend = CrosstermBackend::new(writer);
 
     let viewport = if stdout_is_tty {
         Viewport::Inline(INLINE_HEIGHT)
@@ -206,6 +233,7 @@ pub fn run(entries: Vec<ClipEntry>) -> anyhow::Result<Option<String>> {
         Viewport::Fullscreen
     };
 
+    let backend = CrosstermBackend::new(writer);
     let mut terminal = Terminal::with_options(backend, TerminalOptions { viewport })?;
     terminal.clear()?;
 
@@ -248,6 +276,10 @@ pub fn run(entries: Vec<ClipEntry>) -> anyhow::Result<Option<String>> {
             }
             _ => {}
         }
+    }
+
+    if stdout_is_tty {
+        terminal.clear()?;
     }
 
     disable_raw_mode()?;
