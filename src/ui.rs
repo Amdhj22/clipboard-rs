@@ -1,0 +1,257 @@
+use std::fs::OpenOptions;
+use std::io::{self, BufWriter, IsTerminal};
+
+use crossterm::{
+    event::{self, Event, KeyCode, KeyEventKind, KeyModifiers},
+    terminal::{disable_raw_mode, enable_raw_mode},
+};
+use fuzzy_matcher::{skim::SkimMatcherV2, FuzzyMatcher};
+use ratatui::{
+    backend::CrosstermBackend,
+    layout::{Constraint, Direction, Layout},
+    style::{Color, Modifier, Style},
+    text::{Line, Span},
+    widgets::{Block, Borders, List, ListItem, ListState, Paragraph},
+    Terminal, TerminalOptions, Viewport,
+};
+
+use crate::storage::ClipEntry;
+
+const INLINE_HEIGHT: u16 = 12;
+
+struct App {
+    all_entries: Vec<ClipEntry>,
+    filtered: Vec<usize>,
+    list_state: ListState,
+    query: String,
+}
+
+impl App {
+    fn new(entries: Vec<ClipEntry>) -> Self {
+        let filtered: Vec<usize> = (0..entries.len()).collect();
+        let mut list_state = ListState::default();
+        if !filtered.is_empty() {
+            list_state.select(Some(0));
+        }
+        Self {
+            all_entries: entries,
+            filtered,
+            list_state,
+            query: String::new(),
+        }
+    }
+
+    fn apply_filter(&mut self) {
+        if self.query.is_empty() {
+            self.filtered = (0..self.all_entries.len()).collect();
+        } else {
+            let matcher = SkimMatcherV2::default();
+            let mut scored: Vec<(i64, usize)> = self
+                .all_entries
+                .iter()
+                .enumerate()
+                .filter_map(|(i, e)| {
+                    matcher
+                        .fuzzy_match(&e.text, &self.query)
+                        .map(|score| (score, i))
+                })
+                .collect();
+            scored.sort_by(|a, b| b.0.cmp(&a.0));
+            self.filtered = scored.into_iter().map(|(_, i)| i).collect();
+        }
+
+        self.list_state.select(if self.filtered.is_empty() {
+            None
+        } else {
+            Some(0)
+        });
+    }
+
+    fn selected_entry(&self) -> Option<&ClipEntry> {
+        let entry_idx = *self.filtered.get(self.list_state.selected()?)?;
+        self.all_entries.get(entry_idx)
+    }
+
+    fn move_prev(&mut self) {
+        if let Some(i) = self.list_state.selected() {
+            if i > 0 {
+                self.list_state.select(Some(i - 1));
+            }
+        }
+    }
+
+    fn move_next(&mut self) {
+        if let Some(i) = self.list_state.selected() {
+            if i + 1 < self.filtered.len() {
+                self.list_state.select(Some(i + 1));
+            }
+        }
+    }
+
+    fn select_by_digit(&mut self, digit: u32) -> Option<&ClipEntry> {
+        let idx = if digit == 0 {
+            self.filtered.len().saturating_sub(1)
+        } else {
+            (digit as usize).saturating_sub(1)
+        };
+        if idx < self.filtered.len() {
+            self.list_state.select(Some(idx));
+            self.all_entries.get(self.filtered[idx])
+        } else {
+            None
+        }
+    }
+}
+
+fn render(f: &mut ratatui::Frame, app: &mut App) {
+    let area = f.area();
+
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Length(3), Constraint::Min(0)])
+        .split(area);
+
+    let search_input = format!("> {}_", app.query);
+    let search_widget = Paragraph::new(search_input)
+        .style(Style::default().fg(Color::Yellow))
+        .block(
+            Block::default()
+                .borders(Borders::ALL)
+                .title(" Clipboard History ")
+                .border_style(Style::default().fg(Color::Blue)),
+        );
+    f.render_widget(search_widget, chunks[0]);
+
+    let items: Vec<ListItem> = app
+        .filtered
+        .iter()
+        .enumerate()
+        .map(|(display_idx, &entry_idx)| {
+            let entry = &app.all_entries[entry_idx];
+
+            let number = if display_idx < 9 {
+                format!("{}", display_idx + 1)
+            } else if display_idx == 9 {
+                "0".to_string()
+            } else {
+                " ".to_string()
+            };
+
+            let preview: String = entry
+                .text
+                .lines()
+                .next()
+                .unwrap_or("")
+                .chars()
+                .take(120)
+                .collect();
+
+            Line::from(vec![
+                Span::styled(
+                    format!(" {number} "),
+                    Style::default()
+                        .fg(Color::Cyan)
+                        .add_modifier(Modifier::BOLD),
+                ),
+                Span::raw(preview),
+            ])
+            .into()
+        })
+        .collect();
+
+    let count = app.filtered.len();
+    let total = app.all_entries.len();
+    let title = format!(" {count}/{total} ");
+
+    let list = List::new(items)
+        .block(
+            Block::default()
+                .borders(Borders::ALL)
+                .title(title)
+                .border_style(Style::default().fg(Color::Blue)),
+        )
+        .highlight_style(
+            Style::default()
+                .bg(Color::DarkGray)
+                .add_modifier(Modifier::BOLD),
+        )
+        .highlight_symbol("▶ ");
+
+    f.render_stateful_widget(list, chunks[1], &mut app.list_state);
+}
+
+pub fn run(entries: Vec<ClipEntry>) -> anyhow::Result<Option<String>> {
+    if entries.is_empty() {
+        eprintln!("No clipboard history yet. Run `ch daemon` to start capturing.");
+        return Ok(None);
+    }
+
+    let stdout_is_tty = io::stdout().is_terminal();
+
+    enable_raw_mode()?;
+
+    let writer: Box<dyn io::Write> = if stdout_is_tty {
+        Box::new(BufWriter::new(io::stdout()))
+    } else {
+        Box::new(BufWriter::new(
+            OpenOptions::new().read(true).write(true).open("/dev/tty")?,
+        ))
+    };
+
+    let backend = CrosstermBackend::new(writer);
+
+    let viewport = if stdout_is_tty {
+        Viewport::Inline(INLINE_HEIGHT)
+    } else {
+        Viewport::Fullscreen
+    };
+
+    let mut terminal = Terminal::with_options(backend, TerminalOptions { viewport })?;
+    terminal.clear()?;
+
+    let mut app = App::new(entries);
+    let mut result: Option<String> = None;
+
+    loop {
+        terminal.draw(|f| render(f, &mut app))?;
+
+        let event = event::read()?;
+        let Event::Key(key) = event else { continue };
+        if key.kind != KeyEventKind::Press {
+            continue;
+        }
+
+        match key.code {
+            KeyCode::Esc => break,
+            KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => break,
+            KeyCode::Char('p') if key.modifiers.contains(KeyModifiers::CONTROL) => app.move_prev(),
+            KeyCode::Char('n') if key.modifiers.contains(KeyModifiers::CONTROL) => app.move_next(),
+            KeyCode::Up => app.move_prev(),
+            KeyCode::Down => app.move_next(),
+            KeyCode::Enter => {
+                result = app.selected_entry().map(|e| e.text.clone());
+                break;
+            }
+            KeyCode::Char(c) if c.is_ascii_digit() && app.query.is_empty() => {
+                if let Some(entry) = app.select_by_digit(c.to_digit(10).unwrap()) {
+                    result = Some(entry.text.clone());
+                    break;
+                }
+            }
+            KeyCode::Backspace => {
+                app.query.pop();
+                app.apply_filter();
+            }
+            KeyCode::Char(c) => {
+                app.query.push(c);
+                app.apply_filter();
+            }
+            _ => {}
+        }
+    }
+
+    disable_raw_mode()?;
+    drop(terminal);
+
+    Ok(result)
+}
