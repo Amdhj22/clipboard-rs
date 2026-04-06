@@ -2,17 +2,14 @@ use serde::{Deserialize, Serialize};
 
 use super::ClipEntry;
 
-const MAX_HISTORY: usize = 500;
-const MAX_ENTRY_BYTES: usize = 100_000;
-
 #[derive(Serialize, Deserialize, Default)]
 pub struct History {
     pub entries: Vec<ClipEntry>,
 }
 
 impl History {
-    pub fn push(&mut self, text: String) {
-        if text.len() > MAX_ENTRY_BYTES {
+    pub fn push(&mut self, text: String, max_entries: usize, max_entry_bytes: usize) {
+        if text.len() > max_entry_bytes {
             return;
         }
 
@@ -30,8 +27,8 @@ impl History {
             },
         );
 
-        if self.entries.len() > MAX_HISTORY {
-            self.entries.truncate(MAX_HISTORY);
+        if self.entries.len() > max_entries {
+            self.entries.truncate(max_entries);
         }
     }
 

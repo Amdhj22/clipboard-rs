@@ -1,4 +1,5 @@
 mod clipboard;
+mod config;
 mod daemon;
 mod fzf;
 mod models;
@@ -34,10 +35,11 @@ enum Cmd {
 
 fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
+    let cfg = config::load();
 
     match cli.command {
         Some(Cmd::Daemon) => {
-            daemon::run()?;
+            daemon::run(&cfg)?;
         }
 
         Some(Cmd::Fzf) => {
@@ -60,7 +62,7 @@ fn main() -> anyhow::Result<()> {
                     .next()
                     .unwrap_or("")
                     .chars()
-                    .take(80)
+                    .take(cfg.ui.preview_width)
                     .collect();
                 println!("{:>3}  {preview}", i + 1);
             }
@@ -74,7 +76,7 @@ fn main() -> anyhow::Result<()> {
 
         None => {
             let history = storage::load();
-            if let Some(text) = ui::run(history.recent(10))? {
+            if let Some(text) = ui::run(history.recent(cfg.ui.picker_count), &cfg.ui)? {
                 clipboard::write(&text)?;
                 if let Some(path) = cli.output_file {
                     std::fs::write(path, &text)?;

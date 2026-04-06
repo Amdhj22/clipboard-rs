@@ -17,11 +17,9 @@ use ratatui::{
 use app::App;
 use writer::TerminalWriter;
 
-use crate::models::ClipEntry;
+use crate::{config::UiConfig, models::ClipEntry};
 
-const INLINE_HEIGHT: u16 = 12;
-
-fn render(f: &mut ratatui::Frame, app: &mut App) {
+fn render(f: &mut ratatui::Frame, app: &mut App, cfg: &UiConfig) {
     let area = f.area();
     let chunks = Layout::default()
         .direction(Direction::Vertical)
@@ -57,7 +55,7 @@ fn render(f: &mut ratatui::Frame, app: &mut App) {
                 .next()
                 .unwrap_or("")
                 .chars()
-                .take(120)
+                .take(cfg.preview_width)
                 .collect();
             Line::from(vec![
                 Span::styled(
@@ -91,7 +89,7 @@ fn render(f: &mut ratatui::Frame, app: &mut App) {
     f.render_stateful_widget(list, chunks[1], &mut app.list_state);
 }
 
-pub fn run(entries: &[ClipEntry]) -> anyhow::Result<Option<String>> {
+pub fn run(entries: &[ClipEntry], cfg: &UiConfig) -> anyhow::Result<Option<String>> {
     if entries.is_empty() {
         eprintln!("No clipboard history yet. Run `ch daemon` to start capturing.");
         return Ok(None);
@@ -103,7 +101,7 @@ pub fn run(entries: &[ClipEntry]) -> anyhow::Result<Option<String>> {
     enable_raw_mode()?;
 
     let viewport = if stdout_is_tty {
-        Viewport::Inline(INLINE_HEIGHT)
+        Viewport::Inline(cfg.inline_height)
     } else {
         Viewport::Fullscreen
     };
@@ -116,7 +114,7 @@ pub fn run(entries: &[ClipEntry]) -> anyhow::Result<Option<String>> {
     let mut result: Option<String> = None;
 
     loop {
-        terminal.draw(|f| render(f, &mut app))?;
+        terminal.draw(|f| render(f, &mut app, cfg))?;
 
         let Event::Key(key) = event::read()? else {
             continue;
