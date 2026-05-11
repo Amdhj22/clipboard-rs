@@ -22,7 +22,10 @@ pub fn pid_path() -> PathBuf {
 pub fn run(cfg: &Config) -> Result<()> {
     if let Some(existing) = read_pid()? {
         if is_alive(existing) {
-            bail!("daemon already running (pid {existing})");
+            // Exit code 0 so launchd's KeepAlive (with SuccessfulExit=false)
+            // does not loop us forever when a stray daemon is already running.
+            eprintln!("daemon already running (pid {existing}), exiting");
+            return Ok(());
         }
         // Stale pid file from a previous crash — clean up before claiming it.
         let _ = fs::remove_file(pid_path());
@@ -94,7 +97,8 @@ pub fn spawn_background() -> Result<()> {
 
     if let Some(pid) = read_pid()? {
         if is_alive(pid) {
-            bail!("daemon already running (pid {pid})");
+            eprintln!("daemon already running (pid {pid})");
+            return Ok(());
         }
         let _ = fs::remove_file(pid_path());
     }
@@ -150,6 +154,45 @@ pub fn stop() -> Result<()> {
 #[cfg(not(unix))]
 pub fn stop() -> Result<()> {
     bail!("`ch daemon stop` is only supported on Unix platforms")
+}
+
+/// Send SIGTERM to a running daemon and block until it exits or `timeout`
+/// elapses. Used by `ch service install` to absorb stray daemons (e.g. one
+/// previously started with `ch daemon -d` outside of launchd) before
+/// registering the LaunchAgent. Returns true if a live daemon was stopped.
+#[cfg(unix)]
+pub fn ensure_stopped(timeout: Duration) -> Result<bool> {
+    let Some(pid) = read_pid()? else {
+        return Ok(false);
+    };
+    if !is_alive(pid) {
+        let _ = fs::remove_file(pid_path());
+        return Ok(false);
+    }
+
+    let rc = unsafe { libc::kill(pid as libc::pid_t, libc::SIGTERM) };
+    if rc != 0 {
+        return Err(std::io::Error::last_os_error())
+            .context(format!("failed to send SIGTERM to pid {pid}"));
+    }
+
+    let deadline = Instant::now() + timeout;
+    while Instant::now() < deadline {
+        if !is_alive(pid) {
+            // PidFileGuard::drop normally removes the pid file, but clean up
+            // defensively in case the daemon was killed before reaching it.
+            let _ = fs::remove_file(pid_path());
+            return Ok(true);
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+
+    bail!("daemon (pid {pid}) did not exit within {timeout:?}")
+}
+
+#[cfg(not(unix))]
+pub fn ensure_stopped(_timeout: Duration) -> Result<bool> {
+    Ok(false)
 }
 
 /// Print a short status line for the daemon.

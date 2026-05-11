@@ -8,10 +8,16 @@
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
+use std::time::Duration;
 
 use anyhow::{bail, Context, Result};
 
+use crate::daemon;
+
 const LABEL: &str = "com.clipboard-rs.daemon";
+
+/// Time to wait for a stray daemon to exit after SIGTERM before giving up.
+const STOP_TIMEOUT: Duration = Duration::from_secs(3);
 
 pub fn install() -> Result<()> {
     ensure_macos()?;
@@ -27,12 +33,21 @@ pub fn install() -> Result<()> {
         fs::create_dir_all(parent).context("failed to create log directory")?;
     }
 
+    // Unload any prior copy first so launchctl stops keeping the daemon alive,
+    // then absorb any stray instance launchd doesn't know about (e.g. one that
+    // was started earlier with `ch daemon -d`). Without this, the new
+    // LaunchAgent would inherit a live pid file and exit immediately on every
+    // launchd restart attempt.
+    if plist.exists() {
+        let _ = Command::new("launchctl").arg("unload").arg(&plist).status();
+    }
+    if daemon::ensure_stopped(STOP_TIMEOUT)? {
+        println!("stopped existing daemon");
+    }
+
     let content = render_plist(&exe.display().to_string(), &log.display().to_string());
     fs::write(&plist, content).context("failed to write launchd plist")?;
     println!("wrote {}", plist.display());
-
-    // Unload any prior copy so `load` doesn't silently no-op when re-installing.
-    let _ = Command::new("launchctl").arg("unload").arg(&plist).status();
 
     let status = Command::new("launchctl")
         .arg("load")
@@ -140,7 +155,12 @@ fn render_plist(exe: &str, log: &str) -> String {
     <key>RunAtLoad</key>
     <true/>
     <key>KeepAlive</key>
-    <true/>
+    <dict>
+        <key>SuccessfulExit</key>
+        <false/>
+    </dict>
+    <key>ThrottleInterval</key>
+    <integer>10</integer>
     <key>StandardOutPath</key>
     <string>{log}</string>
     <key>StandardErrorPath</key>
