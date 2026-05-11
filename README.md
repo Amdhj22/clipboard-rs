@@ -30,6 +30,32 @@ Inspired by [atuin](https://github.com/atuinsh/atuin) — appears inline below y
 
 ## Installation
 
+### zsh + zinit (recommended)
+
+One-liner — installs the prebuilt binary and wires up the `Ctrl+Y` keybinding:
+
+```zsh
+zinit ice wait lucid from'gh-r' as'program' \
+  atload'eval "$(ch init zsh)"'
+zinit load Amdhj22/clipboard-rs
+```
+
+### Plain zsh (no plugin manager)
+
+Install the binary, then add one line to `~/.zshrc`:
+
+```bash
+cargo install --git https://github.com/Amdhj22/clipboard-rs
+```
+
+```zsh
+# ~/.zshrc
+eval "$(ch init zsh)"
+```
+
+`ch init zsh` prints the ZLE widget and binds it to `Ctrl+Y`. Override the key
+with `CH_KEY='^G'` before the eval, or disable binding with `CH_NO_BIND=1`.
+
 ### From source
 
 ```bash
@@ -41,7 +67,7 @@ cargo install --path .
 ### Requirements
 
 - macOS (Linux untested)
-- Rust 1.70+
+- Rust 1.70+ (only for source builds)
 - `fzf` optional — only needed for `ch fzf`
 
 ---
@@ -71,26 +97,10 @@ ch service uninstall
 ch
 ```
 
-**3. Set up shell integration** so `Ctrl+Y` opens the picker inline:
-
-```zsh
-# ~/.zshrc
-_ch_widget() {
-  emulate -L zsh
-  zle -I
-  local output
-  output=$(ch 3>&1 1>&2 2>&3)
-  if [[ -n $output ]]; then
-    LBUFFER+=$output
-    RBUFFER=""
-  fi
-  zle reset-prompt
-}
-zle -N ch-widget _ch_widget
-bindkey '^Y' ch-widget
-```
-
-After `source ~/.zshrc`, press `Ctrl+Y` at any prompt to open the picker. The selected text is inserted at the cursor position.
+**3. Set up shell integration** so `Ctrl+Y` opens the picker inline — see the
+[Installation](#installation) section above. After `source ~/.zshrc`, press
+`Ctrl+Y` at any prompt to open the picker; the selected text is inserted at the
+cursor position.
 
 ---
 
@@ -109,6 +119,7 @@ ch list                     Print last 10 entries
 ch list --count 25          Print last 25 entries
 ch fzf                      Search full history with fzf
 ch clear                    Clear all history
+ch init zsh                 Print zsh integration script (for eval)
 ch --version
 ```
 

@@ -4,6 +4,7 @@ mod daemon;
 mod fzf;
 mod models;
 mod service;
+mod shell;
 mod storage;
 mod ui;
 
@@ -37,6 +38,11 @@ enum Cmd {
     },
     /// Clear clipboard history
     Clear,
+    /// Print shell integration script (use `eval "$(ch init zsh)"`)
+    Init {
+        #[arg(value_enum)]
+        shell: shell::Shell,
+    },
 }
 
 /// `ch daemon` accepts either a subcommand (start/stop/status) or a bare
@@ -134,6 +140,10 @@ fn main() -> anyhow::Result<()> {
             let history = models::History::default();
             storage::save(&history)?;
             eprintln!("Clipboard history cleared.");
+        }
+
+        Some(Cmd::Init { shell }) => {
+            print!("{}", shell::script(shell));
         }
 
         None => {
