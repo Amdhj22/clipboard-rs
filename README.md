@@ -33,7 +33,7 @@ Inspired by [atuin](https://github.com/atuinsh/atuin) — appears inline below y
 ### From source
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/clipboard-rs
+git clone https://github.com/Amdhj22/clipboard-rs
 cd clipboard-rs
 cargo install --path .
 ```
@@ -51,7 +51,18 @@ cargo install --path .
 **1. Start the daemon** (captures clipboard changes in the background):
 
 ```bash
-ch daemon
+ch daemon            # foreground (Ctrl+C to stop)
+ch daemon -d         # detach and run in the background
+ch daemon status     # is it running?
+ch daemon stop       # send SIGTERM via the pid file
+```
+
+Or, register it as a launchd service so it starts at login and is auto-restarted:
+
+```bash
+ch service install   # writes the LaunchAgent plist and loads it
+ch service status
+ch service uninstall
 ```
 
 **2. Open the picker:**
@@ -86,12 +97,18 @@ After `source ~/.zshrc`, press `Ctrl+Y` at any prompt to open the picker. The se
 ## Usage
 
 ```
-ch                     Open the interactive picker (last 10 entries)
-ch daemon              Start background clipboard watcher
-ch list                Print last 10 entries
-ch list --count 25     Print last 25 entries
-ch fzf                 Search full history with fzf
-ch clear               Clear all history
+ch                          Open the interactive picker (last 10 entries)
+ch daemon                   Run the clipboard watcher in the foreground
+ch daemon -d                Run the clipboard watcher detached in the background
+ch daemon status            Show daemon status (running PID or stale pid file)
+ch daemon stop              Stop the running daemon (SIGTERM via pid file)
+ch service install          Register as a launchd LaunchAgent (macOS)
+ch service uninstall        Unload and remove the LaunchAgent
+ch service status           Show launchd registration status
+ch list                     Print last 10 entries
+ch list --count 25          Print last 25 entries
+ch fzf                      Search full history with fzf
+ch clear                    Clear all history
 ch --version
 ```
 
@@ -111,35 +128,18 @@ ch --version
 
 ## Auto-start Daemon (macOS)
 
-Create `~/Library/LaunchAgents/com.clipboard-rs.daemon.plist`:
-
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>Label</key>
-    <string>com.clipboard-rs.daemon</string>
-    <key>ProgramArguments</key>
-    <array>
-        <string>/Users/YOUR_USERNAME/.cargo/bin/ch</string>
-        <string>daemon</string>
-    </array>
-    <key>RunAtLoad</key>
-    <true/>
-    <key>KeepAlive</key>
-    <true/>
-    <key>StandardOutPath</key>
-    <string>/tmp/clipboard-rs.log</string>
-    <key>StandardErrorPath</key>
-    <string>/tmp/clipboard-rs.log</string>
-</dict>
-</plist>
-```
+Easiest way — let `ch` generate and load the LaunchAgent for you:
 
 ```bash
-launchctl load ~/Library/LaunchAgents/com.clipboard-rs.daemon.plist
+ch service install
 ```
+
+This writes `~/Library/LaunchAgents/com.clipboard-rs.daemon.plist` pointing at the
+currently installed `ch` binary, then runs `launchctl load`. Logs are written to
+`~/Library/Caches/clipboard-rs/daemon.log`.
+
+`ch service uninstall` reverses both steps. `ch service status` reports whether
+launchd has it loaded and the current PID.
 
 ---
 

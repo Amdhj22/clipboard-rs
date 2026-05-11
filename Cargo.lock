@@ -201,6 +201,7 @@ dependencies = [
  "ctrlc",
  "dirs",
  "fuzzy-matcher",
+ "libc",
  "ratatui",
  "serde",
  "serde_json",

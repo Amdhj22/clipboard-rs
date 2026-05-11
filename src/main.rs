@@ -3,10 +3,11 @@ mod config;
 mod daemon;
 mod fzf;
 mod models;
+mod service;
 mod storage;
 mod ui;
 
-use clap::{Parser, Subcommand};
+use clap::{Args, Parser, Subcommand};
 
 #[derive(Parser)]
 #[command(name = "ch", about = "Clipboard history manager", version)]
@@ -20,17 +21,59 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
-    #[command(about = "Start the background daemon to capture clipboard changes")]
-    Daemon,
-    #[command(about = "Search clipboard history with fzf")]
+    /// Manage the background clipboard watcher
+    Daemon(DaemonArgs),
+    /// Register the daemon as a launchd service (macOS)
+    Service {
+        #[command(subcommand)]
+        action: ServiceAction,
+    },
+    /// Search clipboard history with fzf
     Fzf,
-    #[command(about = "List clipboard history")]
+    /// List clipboard history
     List {
         #[arg(short, long, default_value = "10")]
         count: usize,
     },
-    #[command(about = "Clear clipboard history")]
+    /// Clear clipboard history
     Clear,
+}
+
+/// `ch daemon` accepts either a subcommand (start/stop/status) or a bare
+/// invocation that starts the daemon. `--background` is a shortcut for
+/// `ch daemon start --background`.
+#[derive(Args)]
+#[command(args_conflicts_with_subcommands = true)]
+struct DaemonArgs {
+    #[command(subcommand)]
+    action: Option<DaemonAction>,
+
+    /// Detach from the terminal and run in the background
+    #[arg(short = 'd', long)]
+    background: bool,
+}
+
+#[derive(Subcommand)]
+enum DaemonAction {
+    /// Start the daemon (foreground unless --background)
+    Start {
+        #[arg(short = 'd', long)]
+        background: bool,
+    },
+    /// Stop a running daemon (sends SIGTERM via the pid file)
+    Stop,
+    /// Show whether the daemon is running
+    Status,
+}
+
+#[derive(Subcommand)]
+enum ServiceAction {
+    /// Write the LaunchAgent plist and load it
+    Install,
+    /// Unload and remove the LaunchAgent plist
+    Uninstall,
+    /// Show launchd registration and status
+    Status,
 }
 
 fn main() -> anyhow::Result<()> {
@@ -38,9 +81,28 @@ fn main() -> anyhow::Result<()> {
     let cfg = config::load();
 
     match cli.command {
-        Some(Cmd::Daemon) => {
-            daemon::run(&cfg)?;
+        Some(Cmd::Daemon(args)) => {
+            let action = args.action.unwrap_or(DaemonAction::Start {
+                background: args.background,
+            });
+            match action {
+                DaemonAction::Start { background } => {
+                    if background {
+                        daemon::spawn_background()?;
+                    } else {
+                        daemon::run(&cfg)?;
+                    }
+                }
+                DaemonAction::Stop => daemon::stop()?,
+                DaemonAction::Status => daemon::status()?,
+            }
         }
+
+        Some(Cmd::Service { action }) => match action {
+            ServiceAction::Install => service::install()?,
+            ServiceAction::Uninstall => service::uninstall()?,
+            ServiceAction::Status => service::status()?,
+        },
 
         Some(Cmd::Fzf) => {
             let history = storage::load();
