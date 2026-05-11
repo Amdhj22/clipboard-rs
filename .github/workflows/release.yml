@@ -66,15 +66,20 @@ jobs:
       - name: Package
         id: package
         shell: bash
+        # Tarball is intentionally flat (binary + docs at the root, no
+        # versioned directory) so plugin managers like zinit's `from'gh-r'`
+        # auto-link the binary without needing extra `pick` / `mv` ice.
+        # Matches the layout used by starship, zoxide, eza, etc.
         run: |
           tag="${GITHUB_REF_NAME:-${{ inputs.tag }}}"
           version="${tag#v}"
           name="ch-${version}-${{ matrix.target }}"
-          mkdir -p "dist/${name}"
-          cp "target/${{ matrix.target }}/release/ch" "dist/${name}/"
-          cp README.md "dist/${name}/"
-          [[ -f LICENSE ]] && cp LICENSE "dist/${name}/"
-          tar -C dist -czf "dist/${name}.tar.gz" "${name}"
+          stage="$(mktemp -d)"
+          cp "target/${{ matrix.target }}/release/ch" "${stage}/"
+          cp README.md "${stage}/"
+          [[ -f LICENSE ]] && cp LICENSE "${stage}/"
+          mkdir -p dist
+          tar -C "${stage}" -czf "dist/${name}.tar.gz" .
           (cd dist && shasum -a 256 "${name}.tar.gz" > "${name}.tar.gz.sha256")
           echo "archive=dist/${name}.tar.gz" >> "$GITHUB_OUTPUT"
           echo "sha=dist/${name}.tar.gz.sha256" >> "$GITHUB_OUTPUT"
