@@ -70,6 +70,65 @@ cargo install --path .
 - Rust 1.70+ (only for source builds)
 - `fzf` optional — only needed for `ch fzf`
 
+### Customizing the keybinding
+
+By default `ch init zsh` binds the picker to **Ctrl+Y**. The widget is named
+`ch-widget`, so any zsh `bindkey` line can map an extra key to it.
+
+**Change the default key** (replace, not add): set `CH_KEY` before the eval.
+
+```zsh
+CH_KEY='^G' eval "$(ch init zsh)"          # plain zsh
+```
+
+```zsh
+# zinit equivalent — feed CH_KEY into the atclone that generates init.zsh
+zinit ice wait"0c" lucid from'gh-r' as'program' pick'ch' \
+  atclone"ln -sf \$PWD/ch \$ZPFX/bin/ch && CH_KEY='^G' \$ZPFX/bin/ch init zsh > init.zsh" \
+  atpull'%atclone' \
+  atload'source $ZINIT[PLUGINS_DIR]/Amdhj22---clipboard-rs/init.zsh'
+zinit light Amdhj22/clipboard-rs
+```
+
+**Add an extra key** (keep Ctrl+Y and add another, e.g. `↓`):
+
+```zsh
+# plain zsh — after the eval line
+eval "$(ch init zsh)"
+bindkey '^[[B' ch-widget                   # ↓ also opens the picker
+```
+
+```zsh
+# zinit — extend atload with the extra bindkey
+zinit ice wait"0c" lucid from'gh-r' as'program' pick'ch' \
+  atclone"ln -sf \$PWD/ch \$ZPFX/bin/ch && \$ZPFX/bin/ch init zsh > init.zsh" \
+  atpull'%atclone' \
+  atload"source \$ZINIT[PLUGINS_DIR]/Amdhj22---clipboard-rs/init.zsh; bindkey '^[[B' ch-widget"
+zinit light Amdhj22/clipboard-rs
+```
+
+> Heads-up: `↓` (`'^[[B'`) is normally bound to `down-line-or-history`
+> (or `history-substring-search-down` if you use that plugin). Rebinding it
+> hijacks history navigation; keep this in mind before mapping it.
+
+**Disable the default bind entirely** (register the widget without any key,
+useful when you want to bind it yourself elsewhere):
+
+```zsh
+CH_NO_BIND=1 eval "$(ch init zsh)"
+bindkey '^[c' ch-widget                    # Alt+C
+```
+
+**Common zsh key notations**:
+
+| Key | `bindkey` form |
+|-----|----------------|
+| Ctrl+Y | `'^Y'` |
+| Ctrl+G | `'^G'` |
+| Alt+Y / Meta+Y | `'^[y'` |
+| ↑ | `'^[[A'` |
+| ↓ | `'^[[B'` |
+
 ---
 
 ## Quick Start
@@ -130,10 +189,16 @@ ch --version
 | Type | Fuzzy filter |
 | `Ctrl+N` / `↓` | Next entry |
 | `Ctrl+P` / `↑` | Previous entry |
-| `1`–`9`, `0` | Select by number (when search is empty) |
+| `1`–`9`, `0` | Jump to N rows below the cursor (vim-style; when search is empty) |
 | `Enter` | Confirm selection |
 | `Esc` | Cancel |
 | `Backspace` | Delete search character |
+
+Quick-select numbers are **relative to the cursor**, similar to vim's
+`relativenumber` mode. The highlighted row carries no digit; the row directly
+below it is `1`, the next `2`, and so on down to `0` for the 10th row below.
+Combined with `↑`/`↓` (or `Ctrl+P`/`Ctrl+N`) this lets you reach any entry in
+the visible window with a single key.
 
 ---
 

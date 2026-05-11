@@ -44,11 +44,12 @@ fn render(f: &mut ratatui::Frame, app: &mut App, cfg: &UiConfig) {
         .enumerate()
         .map(|(display_idx, &entry_idx)| {
             let entry = &app.all_entries[entry_idx];
-            let number = match display_idx {
-                i if i < 9 => (i + 1).to_string(),
-                9 => "0".to_string(),
-                _ => " ".to_string(),
-            };
+            // Vim-style relative numbering: 1..9 = N rows below the cursor,
+            // 0 = 10 rows below. Cursor row and rows above it stay blank.
+            let number = app
+                .quick_select_label(display_idx)
+                .map(|c| c.to_string())
+                .unwrap_or_else(|| " ".to_string());
             let preview: String = entry
                 .text
                 .lines()

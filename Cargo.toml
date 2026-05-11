@@ -1,6 +1,6 @@
 [package]
 name = "clipboard-rs"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "A fast clipboard history manager for the terminal"
 license = "MIT"
