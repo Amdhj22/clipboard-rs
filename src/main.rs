@@ -3,6 +3,7 @@ mod config;
 mod daemon;
 mod fzf;
 mod models;
+mod paths;
 mod service;
 mod shell;
 mod storage;

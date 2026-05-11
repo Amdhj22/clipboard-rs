@@ -6,15 +6,12 @@ use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context, Result};
 
-use crate::{clipboard, config::Config, storage};
+use crate::{clipboard, config::Config, paths, storage};
 
 const SAVE_INTERVAL: Duration = Duration::from_secs(5);
 
 pub fn pid_path() -> PathBuf {
-    dirs::data_local_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("clipboard-rs")
-        .join("daemon.pid")
+    paths::state_dir().join("daemon.pid")
 }
 
 /// Run the daemon in the foreground. Writes a PID file so that

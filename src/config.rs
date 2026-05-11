@@ -4,6 +4,8 @@ use std::time::Duration;
 
 use serde::Deserialize;
 
+use crate::paths;
+
 #[derive(Default, Deserialize)]
 #[serde(default)]
 pub struct Config {
@@ -67,10 +69,7 @@ impl DaemonConfig {
 }
 
 pub fn config_path() -> PathBuf {
-    dirs::config_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("clipboard-rs")
-        .join("config.toml")
+    paths::config_dir().join("config.toml")
 }
 
 pub fn load() -> Config {

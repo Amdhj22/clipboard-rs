@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use anyhow::{bail, Context, Result};
 
-use crate::daemon;
+use crate::{daemon, paths};
 
 const LABEL: &str = "com.clipboard-rs.daemon";
 
@@ -24,7 +24,7 @@ pub fn install() -> Result<()> {
 
     let exe = std::env::current_exe().context("failed to locate own executable")?;
     let plist = plist_path()?;
-    let log = log_path()?;
+    let log = log_path();
 
     if let Some(parent) = plist.parent() {
         fs::create_dir_all(parent).context("failed to create LaunchAgents directory")?;
@@ -132,11 +132,8 @@ fn plist_path() -> Result<PathBuf> {
         .join(format!("{LABEL}.plist")))
 }
 
-fn log_path() -> Result<PathBuf> {
-    let dir = dirs::cache_dir()
-        .or_else(dirs::home_dir)
-        .context("no cache or home directory available")?;
-    Ok(dir.join("clipboard-rs").join("daemon.log"))
+fn log_path() -> PathBuf {
+    paths::state_dir().join("daemon.log")
 }
 
 fn render_plist(exe: &str, log: &str) -> String {

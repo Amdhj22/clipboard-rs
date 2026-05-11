@@ -147,7 +147,7 @@ ch service install
 
 This writes `~/Library/LaunchAgents/com.clipboard-rs.daemon.plist` pointing at the
 currently installed `ch` binary, then runs `launchctl load`. Logs are written to
-`~/Library/Caches/clipboard-rs/daemon.log`.
+`~/.local/state/clipboard-rs/daemon.log`.
 
 `ch service uninstall` reverses both steps. `ch service status` reports whether
 launchd has it loaded and the current PID.
@@ -164,8 +164,8 @@ launchd has it loaded and the current PID.
 └───────────────────┬─────────────────────────┘
                     │
                     ▼
-         ~/Library/Application Support/
-              clipboard-rs/history.json
+            ~/.local/share/
+          clipboard-rs/history.json
                     │
                     ▼
 ┌─────────────────────────────────────────────┐
@@ -176,9 +176,18 @@ launchd has it loaded and the current PID.
 └─────────────────────────────────────────────┘
 ```
 
-History is stored at:
-- **macOS**: `~/Library/Application Support/clipboard-rs/history.json`
-- **Linux**: `~/.local/share/clipboard-rs/history.json`
+## File locations
+
+`ch` follows the XDG Base Directory layout on every platform (macOS too, so a
+dotfiles workflow stays consistent across machines). `$XDG_*_HOME` env vars are
+honored if set.
+
+| Path | Purpose |
+|------|---------|
+| `~/.config/clipboard-rs/config.toml` | optional user settings |
+| `~/.local/share/clipboard-rs/history.json` | clipboard history (auto-migrated from `~/Library/Application Support/` on first run) |
+| `~/.local/state/clipboard-rs/daemon.pid` | running daemon's PID |
+| `~/.local/state/clipboard-rs/daemon.log` | `launchd`-managed daemon log |
 
 ---
 
